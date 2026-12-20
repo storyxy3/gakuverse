@@ -6,7 +6,7 @@
 
 到 [Releases](https://github.com/storyxy3/gakuverse/releases) 下载最新的 `gakuverse-<版本>-win64.zip`，解压到任意文件夹，双击 `TrueEnd.exe`。不需要安装，也不需要游戏本体。
 
-1.0 正在测试，发布后会出现在 Releases 页。
+在 [Releases](https://github.com/storyxy3/gakuverse/releases/latest) 下载最新版。
 
 ## 运行要求
 
