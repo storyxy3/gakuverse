@@ -32,7 +32,7 @@
 2. 等角色出场、演出正常播放后按 Ctrl+M，在“Live 接管”页点击“启动 Live 接管”。如需使用插件运镜，先将播放器的自由镜头切回原演出镜头，释放镜头控制权。
 3. 接管成功后，如果画面失焦，可在“舞台”中勾选“关闭 Live 景深”。这个开关仅在接管期间可用，无法单独控制播放器的自由镜头。
 
-如果按钮为灰色，先结束拍照并恢复播放。仍不可用时，返回曲库重新进入该场演出。反馈时请提供曲目、演出版本、时间点和面板提示，以及 `GakuLoader/Logs/gakuloader.log` 中带有 `[GakuMotion][LiveGuard]`、`[GakuMotion][LiveProbe]` 或 `[GakuMotion][CaptureGuard]` 的相关行。
+如果按钮为灰色，先结束拍照并恢复播放。若日志显示同一地址的 `OutGame.OnNodeWillChange` 返回 0、`OutGame.OnNodeDidChange` 返回 -5，说明插件启动时发生回调冲突，切换歌曲无法解决。反馈时请提供曲目、演出版本、时间点和面板提示，以及 `GakuLoader/Logs/gakuloader.log` 中带有 `[GakuMotion][LiveGuard]`、`[GakuMotion][LiveProbe]` 或 `[GakuMotion][CaptureGuard]` 的相关行。
 
 ### 快捷键
 
