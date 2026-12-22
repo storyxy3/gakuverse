@@ -20,6 +20,20 @@
 - **插件**：在“设置 → 插件 → 管理插件”里一键安装官方插件，再打开 GakuLoader 并重启一次。插件从各自作者的 GitHub Releases 下载，安装前会校验 SHA-256。下载慢时可以填镜像前缀，也可以把手动下好的压缩包放进 `GakuLoader/downloads`。
 - **演出资料**：程序内置一份歌曲和演出列表，启动时从 [Gakumas-master](https://github.com/storyxy3/Gakumas-master) 检查有没有新的。
 
+### 更新 v1.0.1 的插件清单
+
+退出播放器，备份安装目录下的 `Tools/plugins.csv`，再用[这份清单](Tools/plugins.csv)替换它。重启后，在“管理插件”中选择 GakuSRM v0.4.1 并安装。替换清单只会更新可选版本，已安装的 DLL 不会随之改变。
+
+[GakuSRM v0.4.1](https://github.com/yunjiansky-a11y/GakuSRM/releases/tag/v0.4.1) 默认在面板可见时每日检查更新。发现新版后可从面板前往发布页下载。
+
+### Live 动作接管与景深
+
+1. 在“管理插件”中选择 [54yq 的 GakuMotion fork-v5.0.13](https://github.com/54yq/GakuMotion/releases/tag/fork-v5.0.13)，启用 GakuLoader 并重启。此版本提供实验性的 Live 接管。
+2. 等角色出场、演出正常播放后按 Ctrl+M，在“Live 接管”页点击“启动 Live 接管”。如需使用插件运镜，先将播放器的自由镜头切回原演出镜头，释放镜头控制权。
+3. 接管成功后，如果画面失焦，可在“舞台”中勾选“关闭 Live 景深”。这个开关仅在接管期间可用，无法单独控制播放器的自由镜头。
+
+如果按钮为灰色，先结束拍照并恢复播放。仍不可用时，返回曲库重新进入该场演出。反馈时请提供曲目、演出版本、时间点和面板提示，以及 `GakuLoader/Logs/gakuloader.log` 中带有 `[GakuMotion][LiveGuard]`、`[GakuMotion][LiveProbe]` 或 `[GakuMotion][CaptureGuard]` 的相关行。
+
 ### 快捷键
 
 | 按键 | 作用 |
