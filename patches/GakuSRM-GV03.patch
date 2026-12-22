@@ -1,0 +1,289 @@
+diff --git a/src/GakuSRM.cpp b/src/GakuSRM.cpp
+index 3762b8f..78f4623 100644
+--- a/src/GakuSRM.cpp
++++ b/src/GakuSRM.cpp
+@@ -1678,7 +1678,7 @@ extern "C" GAKU_PLUGIN_EXPORT GakuStatus GakuPlugin_Query(
+ 	if (!output) return GAKU_E_INVALID_ARGUMENT;
+ 	if (outputSize < sizeof(GakuPluginDescriptor)) return GAKU_E_SIZE;
+ 	const GakuPluginDescriptor descriptor{GAKU_ABI_VERSION, sizeof(GakuPluginDescriptor),
+-		"gakusrm", "GakuSRM", "0.4.1",
++		"gakusrm", "GakuSRM", "0.4.1+gv.03",
+ 		Activate, RuntimeReady, Tick, nullptr, DesktopUi, Shutdown};
+ 	*output = descriptor;
+ 	return GAKU_OK;
+diff --git a/src/InstancePicker.inl b/src/InstancePicker.inl
+index 5f8c5ef..56b792d 100644
+--- a/src/InstancePicker.inl
++++ b/src/InstancePicker.inl
+@@ -3,6 +3,7 @@ std::string JsonEscape(const std::string&);
+ namespace Picker
+ {
+ #include "Silhouette.inl"
++#include "TrueEndPick.inl"
+ #include "StaticReadback.inl"
+     struct Ray { Vec3 origin, direction; };
+     struct Bounds { Vec3 center, extents; };
+@@ -38,6 +39,7 @@ namespace Picker
+         };
+         void* r = cls("Renderer");
+         void* m = cls("Mesh");
++        TrueEndPick::Bind(image,corlib,module);
+         Readback::Bind(m,cls("GraphicsBuffer"),module);
+         meshClass=m;
+         meshCtor=method(m,".ctor");
+@@ -67,6 +69,7 @@ namespace Picker
+         rootBone=method(cls("SkinnedMeshRenderer"),"get_rootBone");
+         skinMesh=method(cls("SkinnedMeshRenderer"),"get_sharedMesh");
+         readable = method(m,"get_isReadable");
++        if(!readable&&TrueEndPick::shared) readable=method(m,"get_canAccess");
+         vertices = method(m,"get_vertices");
+         triangles = method(m,"get_triangles");
+         viewMatrix=method(g_cameraClass,"get_worldToCameraMatrix");
+@@ -136,7 +139,7 @@ namespace Picker
+         return true;
+     }
+     bool LoadSkin(void* r,Silhouette::Mesh& dst,bool poseOnly=false,std::optional<Root>* cache=nullptr) {
+-        if(!aliveMethod||(!bake&&!bake2)||!meshClass||!meshCtor||!allocate||!destroy)return false;
++        if(!aliveMethod||(!bake&&!bake2&&!TrueEndPick::bake)||!meshClass||!meshCtor||!allocate||!destroy)return false;
+         void* temp=cache&&*cache?(*cache)->get():nullptr;
+         bool fresh=!temp;
+         if(fresh)temp=allocate(meshClass);
+@@ -155,7 +158,8 @@ namespace Picker
+         }
+         bool ok=false;
+         // The contour child already inherits the renderer transform. Bake in local space.
+-        Invoke(r,bake2?bake2:bake,args,&ok);
++        if(bake2||bake)Invoke(r,bake2?bake2:bake,args,&ok);
++        else ok=TrueEndPick::Pose(r,temp);
+         if(!ok)return false;
+         if(poseOnly){
+             void* a=Invoke(temp,vertices,nullptr);
+@@ -409,8 +413,8 @@ namespace Picker
+             void* args[]={filterType};
+             auto filter=Invoke(go,componentMethod,args);
+             if(!filter){shape.reason="missing filter";return shape;}
+-            if(!meshMethod){shape.reason="missing sharedMesh method";return shape;}
+-            auto source=Invoke(filter,meshMethod,nullptr);
++            if(!meshMethod&&!TrueEndPick::shared){shape.reason="missing sharedMesh method";return shape;}
++            auto source=meshMethod?Invoke(filter,meshMethod,nullptr):TrueEndPick::Mesh(filter);
+             if(!source){shape.reason="sharedMesh null";return shape;}
+             if(!LoadTriangles(source,mesh)){
+                 bool canRead=true;
+@@ -423,6 +427,10 @@ namespace Picker
+         if(view.trianglesLeft<mesh.indices.size()/3){view.trianglesLeft=0;shape.reason="triangle budget";return shape;}
+         view.trianglesLeft-=mesh.indices.size()/3;
+         shape.valid=true;
++        if(view.explicitPick) {
++            static int logged=0;
++            if(logged<12) {++logged; Log("[GV03] valid mesh skin=%d triangles=%zu",int(skin),mesh.indices.size()/3); }
++        }
+         if(forHit)Silhouette::Project(mesh,view.vp,view.rect,[&](const Silhouette::Face& face){shape.faces.push_back(face);});
+         return shape;
+     }
+@@ -622,10 +630,10 @@ namespace Picker
+         if(!go)return 0;
+         if(sameMesh){
+             if(skin)return skinMesh?GetId(Invoke(r,skinMesh,nullptr)):0;
+-            if(!filterType||!componentMethod||!meshMethod)return 0;
++            if(!filterType||!componentMethod||(!meshMethod&&!TrueEndPick::shared))return 0;
+             void* args[]={filterType};
+             auto filter=Invoke(go,componentMethod,args);
+-            return filter?GetId(Invoke(filter,meshMethod,nullptr)):0;
++            return filter?GetId(meshMethod?Invoke(filter,meshMethod,nullptr):TrueEndPick::Mesh(filter)):0;
+         }
+         auto tr=Invoke(go,g_getTransform,nullptr);
+         for(int i=0;tr&&i<24;++i){
+@@ -1042,6 +1050,9 @@ namespace ActorSync {
+                 hits=sampled;index=0;alternatives=view.unknown;
+                 if(view.uncertain&&hits.empty()){
+                     selected.clear();
++                    std::map<std::string,int> causes;
++                    for(auto& [key,g]:view.geometry) if(!g.valid) ++causes[g.reason?g.reason:"unknown"];
++                    for(auto& [reason,n]:causes)Log("[GV03] unavailable %s count=%d",reason.c_str(),n);
+                     Report("仅有 "+std::to_string(alternatives.size())+" 个包围盒候选，请在面板核对后手动选择");
+                 }
+                 else if(mode&&!view.gpuLoaded&&pressedHover&&(hits.empty()||hits.front().id!=pressedHover)){
+diff --git a/src/StaticReadback.inl b/src/StaticReadback.inl
+index b6fd8b8..a1eb5a4 100644
+--- a/src/StaticReadback.inl
++++ b/src/StaticReadback.inl
+@@ -62,8 +62,8 @@ namespace Readback {
+         a.indexFmt=bind(mesh,"get_indexFormat");a.sub=bind(mesh,"get_subMeshCount");
+         a.start=bind(mesh,"GetIndexStart",1);a.num=bind(mesh,"GetIndexCount",1);
+         a.base=bind(mesh,"GetBaseVertex",1);a.topology=bind(mesh,"GetTopology",1);
+-        a.ready=a.vb&&a.ib&&a.count&&a.stride&&a.data&&a.dispose&&a.nv&&a.stream&&a.offset&&a.fmt&&a.dim&&
+-                a.indexFmt&&a.sub&&a.start&&a.num&&a.base&&a.topology&&g_api.arrayNew&&g_byteClass;
++        a.ready=a.vb&&a.ib&&a.count&&a.stride&&(a.data||TrueEndPick::canCopy)&&a.dispose&&a.nv&&a.stream&&a.offset&&a.fmt&&(a.dim||TrueEndPick::dimension)&&
++                (a.indexFmt||TrueEndPick::format)&&a.sub&&a.start&&a.num&&a.base&&(a.topology||TrueEndPick::topology)&&(!a.data||(g_api.arrayNew&&g_byteClass));
+         Log("[Pick] GPU readback ready=%d vb=%p ib=%p getData=%p dispose=%p stream=%p offset=%p fmt=%p dim=%p start=%p num=%p base=%p topology=%p",
+             int(a.ready),a.vb,a.ib,a.data,a.dispose,a.stream,a.offset,a.fmt,a.dim,a.start,a.num,a.base,a.topology);
+     }
+@@ -85,6 +85,7 @@ namespace Readback {
+         size_t bytes=size_t(n)*stride;
+         if(bytes>budget||bytes>12*1024*1024)return false;
+         budget-=bytes;
++        if(!api.data)return TrueEndPick::Copy(buffer,bytes,dst);
+         auto arr=g_api.arrayNew(g_byteClass,bytes);
+         if(!arr||g_api.arrayLength(arr)!=bytes)return false;
+         void* args[]={arr};
+@@ -102,13 +103,13 @@ namespace Readback {
+         if(!Value(obj,api.nv,l.vertices)||l.vertices<=0||l.vertices>500000||
+            !Value(obj,api.stream,stream,a)||stream<0||stream>3||
+            !Value(obj,api.offset,l.offset,a)||!Value(obj,api.fmt,l.format,a)||
+-           !Value(obj,api.dim,dim,a)||dim<3||dim>4||l.format<0||l.format>1)return "position layout";
+-        if(!Value(obj,api.indexFmt,indexFmt)||indexFmt<0||indexFmt>1||
++           !TrueEndPick::Layout(obj,api.dim,dim,attr,TrueEndPick::dimension)||dim<3||dim>4||l.format<0||l.format>1)return "position layout";
++        if(!TrueEndPick::Index(obj,api.indexFmt,indexFmt)||indexFmt<0||indexFmt>1||
+            !Value(obj,api.sub,sub)||sub<1||sub>256)return "index layout";
+         l.indexBytes=indexFmt?4:2;
+         for(int i=0;i<sub;++i){
+             void* arg[]={&i};Range r{};int topology{};
+-            if(!Value(obj,api.topology,topology,arg)||topology!=0||
++            if(!TrueEndPick::Layout(obj,api.topology,topology,i,TrueEndPick::topology)||topology!=0||
+                !Value(obj,api.start,r.start,arg)||!Value(obj,api.num,r.count,arg)||
+                !Value(obj,api.base,r.base,arg))return "submesh layout";
+             l.ranges.push_back(r);
+diff --git a/src/TrueEndPick.inl b/src/TrueEndPick.inl
+new file mode 100644
+index 0000000..9817a2d
+--- /dev/null
++++ b/src/TrueEndPick.inl
+@@ -0,0 +1,85 @@
++// Gakuverse 1.0.1, Windows x64 only. Called exclusively on the Unity thread.
++namespace TrueEndPick {
++    void *cached{}, *target{}, *meshType{}, *request{}, *wait{}, *done{}, *failed{}, *size{}, *raw{};
++    using Shared=void* (*)(void*);
++    using Bake=void (*)(void*,void*,bool);
++    using Query=int (*)(void*,int);
++    using Format=int (*)(void*);
++    Shared shared{};
++    Bake bake{};
++    Query dimension{}, topology{};
++    Format format{};
++    bool canCopy{};
++    void Bind(void* core,void* lib,HMODULE module){
++        if(!core||!lib||!GetModuleHandleW(L"TrueEnd.exe")||!objectClassOf||!unboxValue)return;
++        auto icall=Resolve<void*(*)(const char*)>(module,"il2cpp_resolve_icall");
++        if(!icall)return;
++        auto cls=[&](const char* ns,const char* n){return g_api.classFromName(core,ns,n);};
++        auto m=[](void*c,const char*n,int count=0){return c?g_api.methodFromName(c,n,count):nullptr;};
++        cached=m(cls("UnityEngine","Object"),"GetCachedPtr");
++        meshType=cls("UnityEngine","Mesh");
++        target=m(g_api.classFromName(lib,"System.Runtime.InteropServices","GCHandle"),"get_Target",0);
++        if(!cached||!meshType)return;
++        if(target)shared=reinterpret_cast<Shared>(icall("UnityEngine.MeshFilter::get_sharedMesh_Injected"));
++        bake=reinterpret_cast<Bake>(icall("UnityEngine.SkinnedMeshRenderer::BakeMesh_Injected"));
++        dimension=reinterpret_cast<Query>(icall("UnityEngine.Mesh::GetVertexAttributeDimension_Injected"));
++        format=reinterpret_cast<Format>(icall("UnityEngine.Mesh::get_indexFormat_Injected"));
++        topology=reinterpret_cast<Query>(icall("UnityEngine.Mesh::GetTopologyImpl_Injected"));
++        auto req=cls("UnityEngine.Rendering","AsyncGPUReadbackRequest");
++        request=m(cls("UnityEngine.Rendering","AsyncGPUReadback"),"Request",2);
++        wait=m(req,"WaitForCompletion"); done=m(req,"get_done"); failed=m(req,"get_hasError");
++        size=m(req,"get_layerDataSize"); raw=m(req,"GetDataRaw",1);
++        canCopy=request&&wait&&done&&failed&&size&&raw;
++        Log("[GV03] shared=%d bake=%d layout=%d readback=%d",int(shared!=nullptr),int(bake!=nullptr),int(dimension&&format&&topology),int(canCopy));
++    }
++    void* Native(void* obj){
++        void* ptr{};
++        return obj&&cached&&Value(obj,cached,ptr)?ptr:nullptr;
++    }
++    void* Mesh(void* filter){
++        if(!shared||!target)return nullptr;
++        auto ptr=Native(filter);
++        if(!ptr)return nullptr;
++        try {
++            auto handle=shared(ptr);
++            if(!handle)return nullptr;
++            // GCHandle is a one-word value type. Its instance getter handles both Unity handle forms.
++            auto obj=Invoke(&handle,target,nullptr);
++            return obj&&objectClassOf(obj)==meshType&&Native(obj)?obj:nullptr;
++        } catch(...){return nullptr;}
++    }
++    bool Pose(void* renderer,void* dst){
++        auto r=Native(renderer),d=Native(dst);
++        if(!r||!d||!bake)return false;
++        try {bake(r,d,false);return true;}catch(...){return false;}
++    }
++    bool Layout(void* obj,void* method,int& result,int arg,Query query){
++        void* args[]={&arg};
++        if(method)return Value(obj,method,result,args);
++        auto ptr=Native(obj);
++        if(!ptr||!query)return false;
++        try {result=query(ptr,arg);return true;}catch(...){return false;}
++    }
++    bool Index(void* obj,void* method,int& result){
++        if(method)return Value(obj,method,result);
++        auto ptr=Native(obj);
++        if(!ptr||!format)return false;
++        try {result=format(ptr);return true;}catch(...){return false;}
++    }
++    bool Copy(void* buffer,size_t bytes,std::vector<uint8_t>& out){
++        if(!canCopy||!buffer||!bytes||bytes>12*1024*1024)return false;
++        void* args[]={buffer,nullptr};
++        void* boxed=Invoke(nullptr,request,args);
++        if(!boxed)return false;
++        auto req=unboxValue(boxed);
++        if(!req)return false;
++        bool ok=false,complete=false,error=true;
++        Invoke(req,wait,nullptr,&ok);
++        if(!ok||!Value(req,done,complete)||!complete||!Value(req,failed,error)||error)return false;
++        int n=0,layer=0;void* layerArgs[]={&layer};
++        const uint8_t* data{};
++        if(!Value(req,size,n)||n<=0||size_t(n)!=bytes||!Value(req,raw,data,layerArgs)||!data)return false;
++        out.assign(data,data+bytes);
++        return true;
++    }
++}
+diff --git a/tests/trueend_pick.cpp b/tests/trueend_pick.cpp
+new file mode 100644
+index 0000000..c3bb1bc
+--- /dev/null
++++ b/tests/trueend_pick.cpp
+@@ -0,0 +1,47 @@
++#include <bits/stdc++.h>
++using namespace std;
++using HMODULE=void*;
++static int filter,mesh,cam,kind,handleInstance,req,buffer;
++static bool ok=true,failread=false,baked=false;
++static unsigned char payload[5]={1,2,3,4,5};
++void Log(const char*,...){}
++void* GetModuleHandleW(const wchar_t*){return &cam;}
++void* sharedMesh(void*f){assert(f==&filter);return &handleInstance;}
++void bakeImpl(void*r,void*m,bool b){assert(m==&mesh&&!b);baked=r!=nullptr;}
++auto objectClassOf=+[](void*x)->void*{return x==&mesh?&kind:nullptr;};
++auto unboxValue=+[](void*x){return x;};
++struct {void* classFromName(void*,const char*,const char*){return &kind;}void* methodFromName(void*,const char*s,int){return (void*)s;}}g_api;
++void* resolve(const char*n){
++ if(strstr(n,"BakeMesh"))return (void*)bakeImpl;
++ if(strstr(n,"get_sharedMesh"))return (void*)sharedMesh;
++ return nullptr;
++}
++template<class T>T Resolve(void*,const char*){return resolve;}
++template<class T> bool Value(void*o,void*m,T&v,void**a=nullptr){
++ string name((const char*)m);
++ if constexpr(is_same_v<T,void*>)v=ok?o:nullptr;
++ if constexpr(is_same_v<T,bool>)v=name=="get_done"?true:failread;
++ if constexpr(is_same_v<T,int>)v=5;
++ if constexpr(is_same_v<T,const uint8_t*>)v=payload;
++ return true;
++}
++void* Invoke(void*o,void*m,void**a,bool*okOut=nullptr){
++ string name((const char*)m);
++ if(name=="get_Target"){assert(*(void**)o==&handleInstance);return &mesh;}
++ if(name=="Request"){assert(a[0]==&buffer);return &req;}
++ if(name=="WaitForCompletion"){assert(o==&req);*okOut=true;}
++ return nullptr;
++}
++#include "../src/TrueEndPick.inl"
++int main(){
++ using namespace TrueEndPick;
++ Bind(&kind,&kind,&kind);
++ assert(Mesh(&filter)==&mesh);
++ assert(Pose(&cam,&mesh)&&baked);
++ ok=false;assert(!Mesh(&filter)&&!Pose(&cam,&mesh));ok=true;
++ vector<uint8_t> out;
++ assert(Copy(&buffer,5,out)&&out.size()==5&&out[3]==4);
++ assert(!Copy(&buffer,6,out)&&!Copy(nullptr,5,out));
++ failread=true;assert(!Copy(&buffer,5,out));
++ puts("PASS shared mesh, skin bake, unavailable object, readback size and failure (mocks)");
++}

@@ -26,13 +26,13 @@
 
 [GakuSRM v0.4.1](https://github.com/yunjiansky-a11y/GakuSRM/releases/tag/v0.4.1) 默认在面板可见时每日检查更新。发现新版后可从面板前往发布页下载。
 
-### Live 动作接管与景深
+### Live 接管与实体拾取
 
-1. 在“管理插件”中选择 [54yq 的 GakuMotion fork-v5.0.13](https://github.com/54yq/GakuMotion/releases/tag/fork-v5.0.13)，启用 GakuLoader 并重启。此版本提供实验性的 Live 接管。
-2. 等角色出场、演出正常播放后按 Ctrl+M，在“Live 接管”页点击“启动 Live 接管”。如需使用插件运镜，先将播放器的自由镜头切回原演出镜头，释放镜头控制权。
-3. 接管成功后，如果画面失焦，可在“舞台”中勾选“关闭 Live 景深”。这个开关仅在接管期间可用，无法单独控制播放器的自由镜头。
+使用 [54yq 的 GakuMotion fork-v5.0.13](https://github.com/54yq/GakuMotion/releases/tag/fork-v5.0.13) 时，等角色出场后按 Ctrl+M，选择“启动 Live 接管”。使用插件运镜前，先退出播放器的自由镜头。
 
-如果按钮为灰色，先结束拍照并恢复播放。若日志显示同一地址的 `OutGame.OnNodeWillChange` 返回 0、`OutGame.OnNodeDidChange` 返回 -5，说明插件启动时发生回调冲突，切换歌曲无法解决。反馈时请提供曲目、演出版本、时间点和面板提示，以及 `GakuLoader/Logs/gakuloader.log` 中带有 `[GakuMotion][LiveGuard]`、`[GakuMotion][LiveProbe]` 或 `[GakuMotion][CaptureGuard]` 的相关行。
+在 v1.0.1 上，如果接管按钮变灰并提示“手动拍照保护不可用”，或 GakuSRM 拾取时只能列出包围盒候选，请参阅[兼容性补丁与验证说明](patches/README.md)。仅更新插件清单无法修复这两项问题。
+
+**已知问题**　Live 自由镜头仍可能出现失焦。反馈时请注明曲目、演出版本、时间点，以及切回原镜头后是否恢复清晰。
 
 ### 快捷键
 
