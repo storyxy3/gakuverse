@@ -20,6 +20,20 @@
 - **插件**：在“设置 → 插件 → 管理插件”里一键安装官方插件，再打开 GakuLoader 并重启一次。插件从各自作者的 GitHub Releases 下载，安装前会校验 SHA-256。下载慢时可以填镜像前缀，也可以把手动下好的压缩包放进 `GakuLoader/downloads`。
 - **演出资料**：程序内置一份歌曲和演出列表，启动时从 [Gakumas-master](https://github.com/storyxy3/Gakumas-master) 检查有没有新的。
 
+### 更新 v1.0.1 的插件清单
+
+退出播放器，备份安装目录下的 `Tools/plugins.csv`，再用[这份清单](Tools/plugins.csv)替换它。重启后，在“管理插件”中选择 GakuSRM v0.4.1 并安装。替换清单只会更新可选版本，已安装的 DLL 不会随之改变。
+
+[GakuSRM v0.4.1](https://github.com/yunjiansky-a11y/GakuSRM/releases/tag/v0.4.1) 默认在面板可见时每日检查更新。发现新版后可从面板前往发布页下载。
+
+### v1.0.1 的已知问题
+
+以下三项已在播放器源码中修复，v1.0.1 安装包还不包含。更换插件清单不能解决它们。
+
+- GakuMotion 提示“手动拍照保护不可用”，无法接管 Live。
+- GakuSRM 拾取实体时只能列出包围盒候选。
+- 自由镜头和固定机位的画面失焦。
+
 ### 快捷键
 
 | 按键 | 作用 |
