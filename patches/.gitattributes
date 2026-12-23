@@ -1,2 +1,0 @@
-# Unified diffs prefix context lines with a space, including tab-indented source.
-*.patch whitespace=-space-before-tab
